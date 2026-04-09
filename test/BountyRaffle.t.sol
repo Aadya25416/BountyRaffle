@@ -59,5 +59,5 @@ contract BountyRaffleTest is Test {
         assertEq(raffle.instructorFeeBps(), 250);
     }
 
-    // TODO (Issue M2/M3/M4/H3): expand lifecycle, automation, pagination, and invariant tests.
+    // TODO (Issue #5/#6/#7/#10): expand lifecycle, automation, pagination, and invariant tests.
 }
