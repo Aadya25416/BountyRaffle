@@ -133,7 +133,7 @@ contract BountyRaffle is IAutomationCompatible {
         emit FeeBpsUpdated(oldFee, newFeeBps);
     }
 
-    // TODO (Issue M1): complete this flow with CEI and robust tests.
+    // TODO (Issue #4): complete this flow with CEI and robust tests.
     function claimInstructorFees() external onlyInstructor {
         uint256 amount = accruedInstructorFees;
         accruedInstructorFees = 0;
@@ -164,7 +164,7 @@ contract BountyRaffle is IAutomationCompatible {
         callbackGasLimit = _callbackGasLimit;
     }
 
-    // TODO (Issue H1): request randomness from Chainlink VRF and map requestId -> roundId.
+    // TODO (Issue #8): request randomness from Chainlink VRF and map requestId -> roundId.
     function requestRandomWinner(uint256 roundId) external returns (uint256 requestId) {
         Round storage round = rounds[roundId];
         _assertClosableRound(roundId, round);
@@ -172,14 +172,14 @@ contract BountyRaffle is IAutomationCompatible {
         revert NotImplemented();
     }
 
-    // TODO (Issue H1): gate by coordinator, derive winner from randomWords[0], and finalize exactly once.
+    // TODO (Issue #8): gate by coordinator, derive winner from randomWords[0], and finalize exactly once.
     function fulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) external {
         requestId;
         randomWords;
         revert NotImplemented();
     }
 
-    // TODO (Issue M3): improve scan strategy and performData encoding for multiple rounds.
+    // TODO (Issue #6): improve scan strategy and performData encoding for multiple rounds.
     function checkUpkeep(bytes calldata) external view override returns (bool upkeepNeeded, bytes memory performData) {
         for (uint256 i = 0; i < nextRoundId; i++) {
             Round storage round = rounds[i];
@@ -190,13 +190,13 @@ contract BountyRaffle is IAutomationCompatible {
         return (false, bytes(""));
     }
 
-    // TODO (Issue M3): add stronger validation for performData.
+    // TODO (Issue #6): add stronger validation for performData.
     function performUpkeep(bytes calldata performData) external override {
         uint256 roundId = abi.decode(performData, (uint256));
         closeRoundWithPseudoRandom(roundId);
     }
 
-    // TODO (Issue M4): implement pagination helper with boundary-safe behavior.
+    // TODO (Issue #7): implement pagination helper with boundary-safe behavior.
     function getParticipants(uint256 roundId, uint256 start, uint256 count)
         external
         view
