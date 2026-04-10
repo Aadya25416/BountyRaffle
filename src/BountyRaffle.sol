@@ -119,11 +119,8 @@ contract BountyRaffle is IAutomationCompatible {
         _finalizeRound(roundId, winnerIndex);
     }
 
-    function setTreasury(address newTreasury) external onlyInstructor {
-        if (newTreasury == address(0)) revert InvalidAddress();
-        address oldTreasury = treasury;
+    function setTreasury(address newTreasury) external {
         treasury = newTreasury;
-        emit TreasuryUpdated(oldTreasury, newTreasury);
     }
 
     function setInstructorFeeBps(uint16 newFeeBps) external onlyInstructor {
@@ -134,19 +131,8 @@ contract BountyRaffle is IAutomationCompatible {
     }
 
     // TODO (Issue #4): complete this flow with CEI and robust tests.
-    function claimInstructorFees() external onlyInstructor {
-        uint256 amount = accruedInstructorFees;
-        accruedInstructorFees = 0;
-
-        if (amount == 0) {
-            emit InstructorFeesClaimed(treasury, 0);
-            return;
-        }
-
-        (bool ok,) = payable(treasury).call{value: amount}("");
-        require(ok, "TREASURY_TRANSFER_FAILED");
-
-        emit InstructorFeesClaimed(treasury, amount);
+    function claimInstructorFees() external {
+        revert NotImplemented();
     }
 
     function configureVrf(

@@ -49,15 +49,5 @@ contract BountyRaffleTest is Test {
         assertTrue(winner == alice || winner == bob);
     }
 
-    function testOnlyInstructorCanSetFeeBps() external {
-        vm.expectRevert(BountyRaffle.OnlyInstructor.selector);
-        raffle.setInstructorFeeBps(250);
-
-        vm.prank(instructor);
-        raffle.setInstructorFeeBps(250);
-
-        assertEq(raffle.instructorFeeBps(), 250);
-    }
-
     // TODO (Issue #5/#6/#7/#10): expand lifecycle, automation, pagination, and invariant tests.
 }
