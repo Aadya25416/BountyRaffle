@@ -108,7 +108,7 @@ contract BountyRaffle is IAutomationCompatible {
         emit EnteredRound(roundId, msg.sender);
     }
 
-    function closeRoundWithPseudoRandom(uint256 roundId) external {
+    function closeRoundWithPseudoRandom(uint256 roundId) public {
         Round storage round = rounds[roundId];
         _assertClosableRound(roundId, round);
 
