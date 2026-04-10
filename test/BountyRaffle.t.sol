@@ -3,9 +3,11 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {BountyRaffle} from "../src/BountyRaffle.sol";
+import {VRFCoordinatorV2Mock} from "./mocks/VRFCoordinatorV2Mock.sol";
 
 contract BountyRaffleTest is Test {
     BountyRaffle internal raffle;
+    VRFCoordinatorV2Mock internal vrfCoordinator;
 
     address internal instructor = makeAddr("instructor");
     address internal treasury = makeAddr("treasury");
@@ -14,6 +16,11 @@ contract BountyRaffleTest is Test {
 
     function setUp() external {
         raffle = new BountyRaffle(instructor, treasury, 500);
+        vrfCoordinator = new VRFCoordinatorV2Mock();
+
+        vm.prank(instructor);
+        raffle.configureVrf(address(vrfCoordinator), bytes32(0), 1, 1, 500000);
+
         vm.deal(alice, 10 ether);
         vm.deal(bob, 10 ether);
     }
@@ -42,6 +49,7 @@ contract BountyRaffleTest is Test {
         raffle.enterRound{value: 0.1 ether}(roundId);
 
         vm.warp(block.timestamp + 6);
+        vm.prank(instructor);
         raffle.closeRoundWithPseudoRandom(roundId);
 
         (, , , , BountyRaffle.RoundStatus status, address winner) = raffle.rounds(roundId);
@@ -72,6 +80,7 @@ contract BountyRaffleTest is Test {
     uint256 aliceBalanceBefore = alice.balance;
     uint256 bobBalanceBefore = bob.balance;
     uint256 accruedFeesBefore = raffle.accruedInstructorFees();
+    vm.prank(instructor);
     raffle.closeRoundWithPseudoRandom(roundId);
 
     // winner can be alice or bob
@@ -134,7 +143,71 @@ contract BountyRaffleTest is Test {
     // trying to close round beforetime
     vm.warp(block.timestamp - 2);  // Reset time
     vm.expectRevert(BountyRaffle.RoundNotClosable.selector);
+    vm.prank(instructor);
     raffle.closeRoundWithPseudoRandom(roundId);
+    }
+
+    function testVrfWinnerSelection() external {
+        vm.prank(instructor);
+        uint256 roundId = raffle.createRound("VRF Round", 1 ether, uint64(block.timestamp + 10), 5);
+
+        vm.prank(alice);
+        raffle.enterRound{value: 1 ether}(roundId);
+        vm.prank(bob);
+        raffle.enterRound{value: 1 ether}(roundId);
+
+        vm.warp(block.timestamp + 11);
+
+        uint256 requestId = raffle.requestRandomWinner(roundId);
+        assertEq(raffle.vrfRequestToRoundId(requestId), roundId);
+
+        (, , , , BountyRaffle.RoundStatus status, ) = raffle.rounds(roundId);
+        assertEq(uint256(status), uint256(BountyRaffle.RoundStatus.Closed));
+
+        uint256[] memory randomWords = new uint256[](1);
+        randomWords[0] = 0; // Alice wins
+
+        vm.prank(address(vrfCoordinator));
+        raffle.fulfillRandomWords(requestId, randomWords);
+
+        address winner;
+        (, , , , status, winner) = raffle.rounds(roundId);
+        assertEq(uint256(status), uint256(BountyRaffle.RoundStatus.Finalized));
+        assertEq(winner, alice);
+    }
+
+    function testOnlyCoordinatorCanFulfill() external {
+        vm.prank(instructor);
+        uint256 roundId = raffle.createRound("VRF Round", 1 ether, uint64(block.timestamp + 10), 5);
+
+        vm.prank(alice);
+        raffle.enterRound{value: 1 ether}(roundId);
+
+        vm.warp(block.timestamp + 11);
+        uint256 requestId = raffle.requestRandomWinner(roundId);
+
+        uint256[] memory randomWords = new uint256[](1);
+        vm.expectRevert(BountyRaffle.OnlyCoordinator.selector);
+        raffle.fulfillRandomWords(requestId, randomWords);
+    }
+
+    function testCannotFulfillTwice() external {
+        vm.prank(instructor);
+        uint256 roundId = raffle.createRound("VRF Round", 1 ether, uint64(block.timestamp + 10), 5);
+
+        vm.prank(alice);
+        raffle.enterRound{value: 1 ether}(roundId);
+
+        vm.warp(block.timestamp + 11);
+        uint256 requestId = raffle.requestRandomWinner(roundId);
+
+        uint256[] memory randomWords = new uint256[](1);
+        vm.prank(address(vrfCoordinator));
+        raffle.fulfillRandomWords(requestId, randomWords);
+
+        vm.expectRevert(BountyRaffle.InvalidRoundStatus.selector);
+        vm.prank(address(vrfCoordinator));
+        raffle.fulfillRandomWords(requestId, randomWords);
     }
 
     // TODO (Issue #5/#6/#7/#10): expand lifecycle, automation, pagination, and invariant tests.

@@ -49,6 +49,8 @@ contract BountyRaffle is IAutomationCompatible {
     error MaxParticipantsReached();
     error IncorrectEntryFee();
     error NoParticipants();
+    error OnlyCoordinator();
+    error InvalidRoundStatus();
     error NotImplemented();
 
     event RoundCreated(uint256 indexed roundId, string name, uint256 entryFee, uint256 closeTimestamp);
@@ -108,7 +110,10 @@ contract BountyRaffle is IAutomationCompatible {
         emit EnteredRound(roundId, msg.sender);
     }
 
-    function closeRoundWithPseudoRandom(uint256 roundId) public {
+    /**
+     * @dev Restricted to local testing or fallback by instructor.
+     */
+    function closeRoundWithPseudoRandom(uint256 roundId) public onlyInstructor {
         Round storage round = rounds[roundId];
         _assertClosableRound(roundId, round);
 
@@ -150,19 +155,38 @@ contract BountyRaffle is IAutomationCompatible {
         callbackGasLimit = _callbackGasLimit;
     }
 
-    // TODO (Issue #8): request randomness from Chainlink VRF and map requestId -> roundId.
-    function requestRandomWinner(uint256 roundId) external returns (uint256 requestId) {
+    function requestRandomWinner(uint256 roundId) public returns (uint256 requestId) {
         Round storage round = rounds[roundId];
         _assertClosableRound(roundId, round);
 
-        revert NotImplemented();
+        requestId = vrfCoordinator.requestRandomWords(
+            keyHash,
+            subscriptionId,
+            requestConfirmations,
+            callbackGasLimit,
+            1
+        );
+
+        vrfRequestToRoundId[requestId] = roundId;
+        round.status = RoundStatus.Closed;
+
+        emit VrfWinnerRequested(roundId, requestId);
+        emit RoundClosed(roundId);
     }
 
-    // TODO (Issue #8): gate by coordinator, derive winner from randomWords[0], and finalize exactly once.
     function fulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) external {
-        requestId;
-        randomWords;
-        revert NotImplemented();
+        if (msg.sender != address(vrfCoordinator)) revert OnlyCoordinator();
+
+        uint256 roundId = vrfRequestToRoundId[requestId];
+        Round storage round = rounds[roundId];
+
+        if (round.status != RoundStatus.Closed) revert InvalidRoundStatus();
+
+        uint256 participantCount = participants[roundId].length;
+        if (participantCount == 0) revert NoParticipants();
+
+        uint256 winnerIndex = randomWords[0] % participantCount;
+        _finalizeRound(roundId, winnerIndex);
     }
 
     // TODO (Issue #6): improve scan strategy and performData encoding for multiple rounds.
@@ -179,7 +203,7 @@ contract BountyRaffle is IAutomationCompatible {
     // TODO (Issue #6): add stronger validation for performData.
     function performUpkeep(bytes calldata performData) external override {
         uint256 roundId = abi.decode(performData, (uint256));
-        closeRoundWithPseudoRandom(roundId);
+        requestRandomWinner(roundId);
     }
 
     // TODO (Issue #7): implement pagination helper with boundary-safe behavior.
